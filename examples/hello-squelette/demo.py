@@ -135,7 +135,9 @@ class Transcript:
         return self.normalize("```text\n" + "\n\n".join(parts) + "\n```\n")
 
     def normalize(self, text: str) -> str:
-        text = text.replace(str(self.root), "<demo>")
+        # On macOS Git resolves /var to /private/var. Replace the longer spelling first.
+        for root in sorted({str(self.root), str(self.root.resolve())}, key=len, reverse=True):
+            text = text.replace(root, "<demo>")
         text = re.sub(r"\b[0-9a-f]{64}\b", "<sha256>", text)
         text = re.sub(r"\b[0-9a-f]{40}\b", "<commit>", text)
         text = re.sub(r"(?m)^([|/\\ *]*)[0-9a-f]{7,12}(?= )", r"\1<sha>", text)

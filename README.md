@@ -58,7 +58,7 @@ Language: english (EN)
 Branch: work/wi-001-greeting | HEAD: <commit>
 Checks: PASS
 Commit gate: installed outside the worktree
-Skeleton: 3.21.1 | core aligned
+Skeleton: 3.23.0 | core aligned
 Roadmap view: absent — roadmap-view --write
 Work Items done: 1 | Blocked: 0
 WI-001 — Greeting module: IN_PROGRESS
@@ -89,7 +89,7 @@ Language: english (EN)
 Branch: main | HEAD: <commit>
 Checks: PASS
 Commit gate: installed outside the worktree
-Skeleton: 3.21.1 | core aligned
+Skeleton: 3.23.0 | core aligned
 Roadmap view: current
 Work Items done: 2 | Blocked: 0
 Next action: Project at rest; wait for an authorized objective.
@@ -200,6 +200,15 @@ Cette commande ne modifie rien. Elle présente l’objectif connu, la branche et
 - **Projet initialisé** : reprendre le Work Item autorisé, ou faire préparer un nouveau périmètre à autoriser. Un projet peut aussi rester au repos, sans chantier actif.
 
 L’IA entretient les records et leur synchronisation. Vous décidez de l’objectif, du périmètre et des choix qui engagent votre autorité ou un risque. Une autorisation déjà donnée couvre les étapes ordinaires nécessaires dans ce périmètre ; elle n’est pas redemandée à chaque commande.
+
+## Lecture ciblée des procédures
+
+`python3 -B scripts/project_control.py guide` liste les rubriques du manuel vérifié.
+Ajouter `start`, `resume` ou `evidence` pour lire seulement la procédure concernée.
+Le [guide court](project_control/README.md) indique les lectures obligatoires.
+La commande `context-manifest WI-NNN --size` compte les caractères et les octets des autorités
+attestées. Ajouter `--json` pour le détail par fichier. Le comptage exclut les procédures
+consultées en supplément et ne mesure ni jetons ni coût d’inférence.
 
 ## Utiliser le minimum nécessaire
 

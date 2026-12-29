@@ -73,9 +73,11 @@ HOOKS_PATH = "scripts/hooks"
 
 # The versioned core of the template (TPL-D-007): what template-upgrade updates and
 # verifies in a derived project. Everything else belongs to the project.
+REFERENCE_PATH = "project_control/REFERENCE.md"
+GUIDE_PATH = "project_control/README.md"
 CORE_ROOTS = (
     "CLAUDE.md", "FIRST_START.md", "ADOPTION.md", "scripts", "tests/test_template.py",
-    "tests/fixtures/project_control", "project_control/schemas", "project_control/README.md",
+    "tests/fixtures/project_control", "project_control/schemas", GUIDE_PATH, REFERENCE_PATH,
     "docs/governance/DEFINITION_OF_DONE.md", "docs/agent-governance/AGENTS.core.md",
     "docs/agent-governance/ROADMAP_VIEW.md",
 )
@@ -491,7 +493,10 @@ SPEECH: dict[str, dict[str, str]] = {
     "stat.version": {"FR": "Version actuelle", "EN": "Current version"},
     "stat.version_tagged": {"FR": "promue et taguée", "EN": "promoted and tagged"},
     "stat.version_last_tag": {"FR": "dernière version taguée", "EN": "latest tagged version"},
-    "stat.version_from_file": {"FR": "d’après le fichier de roadmap du squelette", "EN": "from the skeleton's roadmap file"},
+    "stat.version_from_file": {"FR": "version du manifeste, promotion non vérifiable",
+                               "EN": "manifest version, promotion unverified"},
+    "tpl.unverified": {"FR": "Socle {current} — promotion non vérifiable sans tag",
+                       "EN": "Core {current} — promotion unverified without a tag"},
     "stat.decisions": {"FR": "Décisions prises", "EN": "Decisions taken"},
     "stat.decisions_sub": {"FR": "consignées dans le journal du squelette", "EN": "recorded in the skeleton's journal"},
     "stat.checks": {"FR": "Contrôles du dossier", "EN": "Folder checks"},
@@ -2776,6 +2781,7 @@ def validate_record_links(
 class ProjectControl:
     def __init__(self, root: Path = ROOT):
         self.root = root.resolve()
+        self._display_context: dict[str, str] | None = None
         self.first_start = self.root / "FIRST_START.md"
         self.project_state_path = self.root / "project_control/project-state.v1.json"
         self.roadmap_json = self.root / "docs/governance/roadmap-state.v1.json"
@@ -2793,6 +2799,8 @@ class ProjectControl:
         return subprocess.run(["git", *args], cwd=self.root, check=False, capture_output=True, text=text)
 
     def repository_context(self) -> dict[str, str]:
+        if self._display_context is not None:
+            return self._display_context.copy()
         top = self.run_git(["rev-parse", "--show-toplevel"])
         branch = self.run_git(["branch", "--show-current"])
         head = self.run_git(["rev-parse", "HEAD"])
@@ -2894,6 +2902,43 @@ class ProjectControl:
             }
         return rows
 
+    def audit_inventory(self) -> tuple[list[Path], list[str]]:
+        """Walk once, without following links. Only transient, ignored JSON is exempt.
+
+        Git decides tracking and negated ignore rules. Its output only filters paths
+        found by our walk, so a deleted tracked file or a link cannot redirect a read.
+        """
+        transient = ("data/runtime", "data/generated", "Claude outputs")
+        visible = None
+        documents, links = [], []
+        pending = [self.root]
+        while pending:
+            folder = pending.pop()
+            relative = folder.relative_to(self.root).as_posix()
+            local = any(relative == base or relative.startswith(base + "/") for base in transient)
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    if entry.name == ".git":
+                        continue
+                    if entry.is_symlink():
+                        links.append(Path(entry.path).relative_to(self.root).as_posix())
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append(Path(entry.path))
+                    if not entry.name.endswith(".json"):
+                        continue
+                    if local:
+                        if visible is None:
+                            result = self.run_git(["ls-files", "--cached", "--others", "--exclude-standard",
+                                                   "-z", "--", *transient], text=False)
+                            if result.returncode:
+                                raise ProjectControlError("cannot determine tracked and untracked transient JSON")
+                            visible = {os.fsdecode(name) for name in result.stdout.split(b"\0") if name}
+                        if f"{relative}/{entry.name}" not in visible:
+                            continue
+                    documents.append(Path(entry.path))
+        return sorted(documents), sorted(links)
+
     def common_findings(self, include_traceability: bool = True) -> list[Finding]:
         findings: list[Finding] = []
         context = self.repository_context()
@@ -2902,9 +2947,8 @@ class ProjectControl:
         add(findings, "MANDATORY_FILES", not missing, "all mandatory files present" if not missing else f"missing: {missing}")
         json_errors: list[str] = []
         schema_errors: list[str] = []
-        for path in sorted(self.root.rglob("*.json")):
-            if ".git" in path.parts:
-                continue
+        documents, symlinks = self.audit_inventory()
+        for path in documents:
             try:
                 payload = load_json(path)
             except (OSError, json.JSONDecodeError, ProjectControlError) as exc:
@@ -3000,14 +3044,14 @@ class ProjectControl:
                 if not authorization_errors
                 else "; ".join(authorization_errors),
             )
-        symlinks = [str(path.relative_to(self.root)) for path in self.root.rglob("*") if ".git" not in path.parts and path.is_symlink()]
         gate = self.commit_gate_state()
-        add(findings, "COMMIT_GATE", gate != "MISMATCH", {
+        gate_status = {"INSTALLED": "PASS", "MISMATCH": "FAIL", "IN_TREE": "WARN", "NOT_INSTALLED": "WARN"}
+        findings.append(Finding("COMMIT_GATE", gate_status[gate], {
             "INSTALLED": "gate installed outside the worktree and identical to its reference",
             "IN_TREE": f"gate run from {HOOKS_PATH} inside the worktree: a commit can remove it — install-gate",
             "NOT_INSTALLED": "no commit gate installed — install-gate",
             "MISMATCH": f"the installed gate differs from {HOOKS_PATH}/pre-commit or is not executable — install-gate",
-        }[gate])
+        }[gate]))
         indexed = self.indexed_symlinks()
         hidden = sorted(set(indexed) - set(symlinks))
         add(findings, "NO_SYMLINKS", not symlinks and not indexed,
@@ -4328,9 +4372,9 @@ class ProjectControl:
         }
         template_roadmap = self.load_template_roadmap()
         if template_roadmap is not None:
-            self._template_view(view, template_roadmap, backups, module)
+            self._template_view(view, template_roadmap, backups, module, tags)
         else:
-            self._project_view(view, backups, module)
+            self._project_view(view, backups, module, core)
         return view
 
     def _banner(self, view: dict[str, Any], version: str, backups: str) -> list[list[str]]:
@@ -4364,23 +4408,28 @@ class ProjectControl:
                          "ok" if not counts["late"] else "ko"])
         return rows
 
-    def _template_view(self, view: dict[str, Any], roadmap: dict[str, Any], backups: str, module: Any) -> None:
+    def _template_view(self, view: dict[str, Any], roadmap: dict[str, Any], backups: str,
+                       module: Any, tags: list[dict[str, Any]]) -> None:
         template = roadmap["template"]
         verification = view["verification"]
         # The promoted versions are the repository's tags, never the file's claim: a version
         # listed in the roadmap but not yet tagged is the next one, until the Project Owner tags it.
-        promoted = {tag["version"] for tag in self.version_tags()}
-        current = max(promoted, key=version_tuple) if promoted else template["current_version"]
-        listed = [item for item in roadmap["versions"] if version_tuple(item["version"]) <= version_tuple(current)]
-        pending = [item for item in roadmap["versions"] if version_tuple(item["version"]) > version_tuple(current)]
-        if not any(item["version"] == current for item in listed):
-            listed.append({"version": current, "date": next((tag["date"] for tag in self.version_tags() if tag["version"] == current), ""), "label": speak(self.speech(), "tpl.promoted"), "decisions": []})
+        promoted = {tag["version"] for tag in tags}
+        current = max(promoted, key=version_tuple) if promoted else verification["skeleton_version"]
+        # A missing or unreadable manifest must not turn a roadmap entry into a release.
+        boundary = version_tuple(current) if re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", current) else ()
+        listed = [item for item in roadmap["versions"] if version_tuple(item["version"]) <= boundary]
+        pending = [item for item in roadmap["versions"] if version_tuple(item["version"]) > boundary]
+        if promoted and not any(item["version"] == current for item in listed):
+            listed.append({"version": current, "date": next((tag["date"] for tag in tags if tag["version"] == current), ""), "label": speak(self.speech(), "tpl.promoted"), "decisions": []})
             listed.sort(key=lambda item: version_tuple(item["version"]))
         tag = verification.get("version_tag")
         on_current = bool(tag) and tag.lstrip("v") == current
         tongue = self.speech()
         version_text = speak(tongue, "tpl.version_text", current=current) + (
             "" if on_current else (speak(tongue, "tpl.off_version") if tag else speak(tongue, "tpl.untagged")))
+        if not promoted:
+            version_text = speak(tongue, "tpl.unverified", current=current)
         next_version = roadmap.get("next_version")
         if pending:
             first = min(pending, key=lambda item: version_tuple(item["version"]))
@@ -4409,6 +4458,8 @@ class ProjectControl:
              "tone": "good" if not open_branches else "warn", "source": speak(tongue, "source.branches")},
             *roadmap.get("now", []),
         ]
+        if not promoted:
+            now[0].update(text=version_text, source=CORE_MANIFEST_PATH)
         view["now"] = now
         view["stats"] = [
             {"label": speak(tongue, "stat.version"), "value": current,
@@ -4423,7 +4474,7 @@ class ProjectControl:
         ]
         verification["banner"] = self._banner(view, version_text, backups)
 
-    def _project_view(self, view: dict[str, Any], backups: str, module: Any) -> None:
+    def _project_view(self, view: dict[str, Any], backups: str, module: Any, core: dict[str, Any]) -> None:
         verification = view["verification"]
         project = self.project_state()
         name = str(project.get("project_name", "UNKNOWN"))
@@ -4445,7 +4496,8 @@ class ProjectControl:
         status_views = {}
         if verification["audit_status"] == "PASS" and mode == "NORMAL_MODE":
             try:
-                status_views = {entry["work_item_id"]: entry for entry in self.status_payload().get("work_items", [])}
+                status_views = {entry["work_item_id"]: entry
+                                for entry in self._work_item_views(items, False, set())}
             except (ProjectControlError, OSError, ValueError, KeyError, TypeError):
                 status_views = {}
         work_items = []
@@ -4466,7 +4518,6 @@ class ProjectControl:
             work_items.append(entry)
         work_items.sort(key=lambda entry: entry["work_item_id"])
         by_status = lambda *statuses: [entry for entry in work_items if entry["status"] in statuses]  # noqa: E731
-        core = self.core_status()
         skeleton = core.get("skeleton_version")
         drift = core.get("core_drift") or {}
         tongue = self.speech()
@@ -5173,9 +5224,41 @@ class ProjectControl:
     # --- Proof of reading (P3): the authorities routed for a Work Item, hashed; an agent ---
     # --- presents the digest at start/resume, the run records it, close revalidates it. ---
 
-    def authority_manifest(self, scopes: Iterable[str]) -> dict[str, Any]:
+    def verify_reference(self) -> bytes:
+        """Bind the on-demand manual to the always-read guide, without claiming it was read."""
+        guide, manual = self.root / GUIDE_PATH, self.root / REFERENCE_PATH
+        for path in (guide, manual):
+            if path.is_symlink() or not path.is_file():
+                raise ProjectControlError(f"missing or invalid reading material: {path.name}")
+        seals = re.findall(rb"(?m)^<!-- reference-sha256: ([0-9a-f]{64}) -->\r?$", guide.read_bytes())
+        data = manual.read_bytes()
+        if seals != [hashlib.sha256(data).hexdigest().encode("ascii")]:
+            raise ProjectControlError(f"{REFERENCE_PATH} does not match its unique SHA-256 in {GUIDE_PATH}")
+
+        return data
+
+    def guide_sections(self) -> dict[str, str]:
+        """Index the verified text, never a path supplied by the caller."""
+        text = self.verify_reference().decode("utf-8")
+        sections = {}
+        for block in re.split(r"(?m)(?=^## )", text):
+            if not block.startswith("## "):
+                continue
+            title, _, body = block.partition("\n")
+            marker, _, content = body.partition("\n")
+            match = re.fullmatch(r"<!-- guide: ([a-z-]+) -->", marker)
+            if not match or match[1] in sections or not content.strip():
+                raise ProjectControlError(f"invalid or duplicate guide section: {title}")
+            sections[match[1]] = title + "\n" + content.rstrip()
+        if not sections:
+            raise ProjectControlError("empty guide")
+        return sections
+
+    def authority_manifest(self, scopes: Iterable[str], *, measure: bool = False) -> dict[str, Any]:
         """The routed authorities for `base` plus the given scopes, with their current hashes."""
+        self.verify_reference()
         routing = load_json(self.routing_json)
+        sizes = []
         paths = list(routing.get("base", []))
         routed = routing.get("scopes", {})
         wanted = sorted(set(scopes))
@@ -5191,14 +5274,22 @@ class ProjectControl:
             local = self.root / (relative or "")
             if relative is None or not local.is_file() or local.is_symlink():
                 raise ProjectControlError(f"routed authority is missing: {path}")
-            entries.append({"path": relative, "sha256": file_sha256(local)})
-        return {
+            data = local.read_bytes()
+            entries.append({"path": relative, "sha256": hashlib.sha256(data).hexdigest()})
+            if measure:
+                sizes.append({"path": relative, "bytes": len(data), "characters": len(data.decode("utf-8"))})
+        manifest = {
             "manifest_digest": manifest_digest(entries),
             "generated_at": now_iso(),
             "head": self.repository_context()["head"],
             "scopes": wanted,
             "entries": entries,
         }
+        if measure:
+            manifest["size"] = {"documents": len(sizes), "files": sizes,
+                                "bytes": sum(row["bytes"] for row in sizes),
+                                "characters": sum(row["characters"] for row in sizes)}
+        return manifest
 
     def work_item_manifest(self, item: dict[str, Any]) -> dict[str, Any]:
         return self.authority_manifest(scopes_for_paths(item.get("authorized_paths", [])))
@@ -5402,6 +5493,12 @@ class ProjectControl:
         ]
         if AGENTS_CORE_PATH not in manifest["core"]:
             errors.append(f"core manifest does not list {AGENTS_CORE_PATH}")
+        if REFERENCE_PATH not in manifest["core"]:
+            errors.append(f"core manifest does not list {REFERENCE_PATH}")
+        try:
+            self.verify_reference()
+        except (ProjectControlError, OSError) as exc:
+            errors.append(str(exc))
         errors.extend(self.agents_core_errors())
         return errors
 
@@ -5434,6 +5531,7 @@ class ProjectControl:
             raise ProjectControlError(
                 "core-manifest --write is reserved to the template; a derived project receives its manifest through template-upgrade"
             )
+        self.verify_reference()
         manifest = build_core_manifest(self.root, version)
         transaction = FileTransaction(self.root)
         try:
@@ -7949,23 +8047,9 @@ class ProjectControl:
                     errors.append(f"{work_item_id}: {exc}")
         return errors
 
-    def status_payload(self) -> dict[str, Any]:
-        findings = self.audit_findings()
-        failures = [f"{v.check}: {v.detail}" for v in findings if v.status == "FAIL"]
-        project = self.project_state()
-        items = self.records("project_control/work-items")
-        legacy_head: str | None = None
-        authorities_head: str | None = None
-        legacy_done_ids: set[str] = set()
-        if not failures:
-            baseline = self.legacy_baseline()
-            legacy_head = baseline[0] if baseline else None
-            authorities = self.authorities_baseline()
-            authorities_head = authorities[0] if authorities else None
-            legacy_done_ids = {
-                identifier for identifier, (_, original) in self.legacy_records().items()
-                if original.get("status") == "DONE"
-            }
+    def _work_item_views(self, items: list[dict[str, Any]], failures: bool,
+                         legacy_done_ids: set[str]) -> list[dict[str, Any]]:
+        """Format checked items without recursively running status or another audit."""
         views = []
         for item in items:
             levels = gate_levels(item.get("runtime_target", "NOT_APPLICABLE"))
@@ -8001,6 +8085,26 @@ class ProjectControl:
                         "MISSING" if authority_errors["PRESENT"] else "STALE")
                 except (ProjectControlError, OSError, ValueError):
                     views[-1]["authorities"] = "UNKNOWN"
+        return views
+
+    def status_payload(self) -> dict[str, Any]:
+        findings = self.audit_findings()
+        failures = [f"{v.check}: {v.detail}" for v in findings if v.status == "FAIL"]
+        project = self.project_state()
+        items = self.records("project_control/work-items")
+        legacy_head: str | None = None
+        authorities_head: str | None = None
+        legacy_done_ids: set[str] = set()
+        if not failures:
+            baseline = self.legacy_baseline()
+            legacy_head = baseline[0] if baseline else None
+            authorities = self.authorities_baseline()
+            authorities_head = authorities[0] if authorities else None
+            legacy_done_ids = {
+                identifier for identifier, (_, original) in self.legacy_records().items()
+                if original.get("status") == "DONE"
+            }
+        views = self._work_item_views(items, bool(failures), legacy_done_ids)
         mode = self.operating_mode()
         tongue = self.speech()
         if failures:
@@ -8191,7 +8295,8 @@ class ProjectControl:
         findings = self.audit_findings()
         status = self.first_start_status()
         add(findings, "NORMAL_MODE", status == "COMPLETE", f"FIRST_START={status}; expected COMPLETE")
-        item = self.work_item_by_id(work_item_id)
+        items = self.records("project_control/work-items")
+        item = next((record for record in items if record.get("work_item_id") == work_item_id), None)
         if item is None:
             add(findings, "WORK_ITEM_EXISTS", False, f"unknown Work Item: {work_item_id}")
             return findings
@@ -8220,7 +8325,7 @@ class ProjectControl:
         add(findings, "APPLICABILITY_DECLARED", bool(known), f"applicability={applicability}")
         impacts_known = all(item.get(field) and all(value != "UNKNOWN" for value in item.get(field, [])) for field in IMPACT_FIELDS)
         add(findings, "IMPACT_MAP", impacts_known, "all four impacts declared")
-        records = {record.get("work_item_id"): record for record in self.records("project_control/work-items")}
+        records = {record.get("work_item_id"): record for record in items}
         incomplete = [dep for dep in item.get("dependencies", []) if records.get(dep, {}).get("status") != "DONE"]
         add(findings, "DEPENDENCIES_DONE", not incomplete, "all dependencies DONE" if not incomplete else f"not DONE: {incomplete}")
         other_active = [
@@ -8277,7 +8382,7 @@ class ProjectControl:
 
 def report(command: str, findings: Sequence[Finding], context: dict[str, str], identifier: str | None = None,
            read_only: bool = True) -> int:
-    passed = all(item.status == "PASS" for item in findings)
+    passed = all(item.status in {"PASS", "WARN"} for item in findings)
     print(f"PROJECT_CONTROL: {'PASS' if passed else 'FAIL'}")
     print(f"READ_ONLY: {'true' if read_only else 'false'}")
     print(f"COMMAND: {command}")
@@ -8398,6 +8503,8 @@ def command_main(argv: Sequence[str] | None = None) -> int:
     )
     acknowledge.add_argument("work_item_id")
     acknowledge.add_argument("--authorities-digest", required=True, help="MANIFEST_DIGEST printed by `context-manifest WI-NNN`.")
+    guide = subparsers.add_parser("guide", help="List procedures or print one verified section, read-only.")
+    guide.add_argument("topic", nargs="?", help="Procedure key shown by guide, e.g. start or evidence.")
     manifest_command = subparsers.add_parser(
         "context-manifest",
         help="Read-only: list the routed authorities of a Work Item (or of explicit scopes) with their hashes and MANIFEST_DIGEST.",
@@ -8405,6 +8512,8 @@ def command_main(argv: Sequence[str] | None = None) -> int:
     manifest_command.add_argument("work_item_id", nargs="?", help="Work Item whose authorized paths select the scopes.")
     manifest_command.add_argument("--scope", action="append", default=[], help="Additional scope of mandatory-documents.v1.json; repeat as needed.")
     manifest_command.add_argument("--json", action="store_true")
+    manifest_command.add_argument("--size", action="store_true",
+                                  help="Count bytes and Unicode characters in the attested files, excluding optional reading.")
     close = subparsers.add_parser("close", help="Verify all applicable evidence and close one Work Item.")
     close.add_argument("work_item_id")
     close.add_argument("--commit", action="append", default=[])
@@ -8505,6 +8614,16 @@ def command_main(argv: Sequence[str] | None = None) -> int:
     copy_cleanup.add_argument("--output", required=True, help="Script path, outside the repository.")
     args = parser.parse_args(argv)
     control = ProjectControl(ROOT)
+    if args.command == "guide":
+        sections = control.guide_sections()
+        if args.topic is None:
+            for key, section in sections.items():
+                print(f"{key:12} {section.splitlines()[0][3:]} ({len(section)} caractères)")
+        elif args.topic in sections:
+            print(sections[args.topic])
+        else:
+            raise ProjectControlError(f"unknown guide topic: {args.topic}")
+        return 0
     if command_mutates(args):
         # Before the first read, not at the first write: these commands read the registers, compute
         # the next state and write it back. Two of them running at once both read the old registers
@@ -8512,6 +8631,9 @@ def command_main(argv: Sequence[str] | None = None) -> int:
         # makes the whole read-modify-write one operation, whoever runs it.
         hold_administrative_lock(control.root)
     context = control.repository_context()
+    # A single CLI rendering, never a gate, preflight or lifecycle transition.
+    if args.command == "status" or (args.command == "roadmap-view" and not (args.write or args.html or args.markdown)):
+        control._display_context = context.copy()
     if args.command == "roadmap-view":
         try:
             view = control.roadmap_view_model(args.style)
@@ -8619,7 +8741,7 @@ def command_main(argv: Sequence[str] | None = None) -> int:
                 raise ProjectControlError(f"unknown Work Item: {args.work_item_id}")
             scopes.extend(scopes_for_paths(item.get("authorized_paths", [])))
             label = args.work_item_id.upper()
-        manifest = control.authority_manifest(scopes)
+        manifest = control.authority_manifest(scopes, measure=args.size)
         if args.json:
             print(json.dumps(manifest, ensure_ascii=False, indent=2))
         else:
@@ -8627,6 +8749,9 @@ def command_main(argv: Sequence[str] | None = None) -> int:
             print(f"HEAD: {manifest['head']}")
             for entry in manifest["entries"]:
                 print(f"AUTHORITY: {entry['path']} sha256={entry['sha256']}")
+            if args.size:
+                size = manifest["size"]
+                print(f"READING_SIZE: {size['documents']} files | {size['characters']} characters | {size['bytes']} bytes")
             print(f"MANIFEST_DIGEST: {manifest['manifest_digest']}")
         return 0
     if args.command == "install-gate":

@@ -64,146 +64,69 @@ Après `COMPLETE`, toute commande bootstrap est refusée. Aucun retour silencieu
 
 ## Preflight Normal Mode
 
-Une décision humaine explicite autorise `create-work-item` à exécuter en une seule
-transaction ses conséquences administratives : Human Decision si nouvelle,
-Work Item, Conversation, roadmap, registre de branche et classification des
-records générés. Ces écritures administratives ne sont pas du travail métier et
-ne demandent aucune exception humaine supplémentaire.
+Inspecter Git. Exécuter les commandes via `python3 -B scripts/project_control.py`.
+Les procédures indiquées dans [le guide](../../project_control/README.md) doivent être
+consultées avant l’opération correspondante. Lire en entier toute décision invoquée.
 
-Les records administratifs vivent sur la **branche canonique uniquement**. Les
-transitions `create-work-item`, `start`, `block`, `resume` et `close` s’exécutent
-depuis son checkout, à son tip, sur un worktree propre, et **committent elles-mêmes
-leurs records** (message `chore(project-control): <transition> WI-NNN`). Une décision
-humaine rédigée à la main est committée avant la transition qui la consomme. La
-branche d’un Work Item ne porte jamais de changement administratif : `preflight` et
-le hook de commit le refusent (`WORK_BRANCH_RECORDS_READ_ONLY`). Un merge
-d’intégration ne peut donc pas conflicter sur un record, et l’unicité du chantier
-actif se vérifie depuis la canonique.
-
-Avant toute écriture métier :
-
-1. inspecter Git ;
-2. créer le Work Item autorisé avec `create-work-item` ;
-3. obtenir la liste des autorités du Work Item et leur empreinte :
-
-```bash
-python3 -B scripts/project_control.py context-manifest WI-NNN
-```
-
-4. lire réellement chaque autorité listée, dans la version affichée ;
-5. présenter la preuve de lecture au démarrage :
-
-```bash
-python3 -B scripts/project_control.py start WI-NNN --authorities-digest <MANIFEST_DIGEST>
-```
-
-6. vérifier le preflight et déclarer au besoin les chemins prévus avec :
-
-```bash
-python3 -B scripts/project_control.py preflight WI-NNN --path <path>
-```
+1. Sur la canonique déclarée, au tip et sur un arbre propre, créer le Work Item
+   autorisé avec `create-work-item`. L’accord explicite couvre la transaction
+   administrative (nouvelle décision, mission, conversation, roadmap, registre,
+   classement des chemins). Committer toute décision manuelle avant son usage.
+   Les transitions se lancent sur la canonique et y committent leurs propres
+   records. Sur une branche de travail, preflight et hook interdisent leur modification
+   (`WORK_BRANCH_RECORDS_READ_ONLY`).
+2. Exécuter `context-manifest WI-NNN`. Lire chaque autorité dans la version indiquée.
+   Le routage additionne la base et les domaines touchés par les chemins autorisés
+   dans `docs/agent-governance/mandatory-documents.v1.json`. Lire aussi les domaines
+   supplémentaires applicables avec `--scope` (sécurité, reprise…). Présenter
+   uniquement le `MANIFEST_DIGEST` obtenu sans élargissement.
+3. Exécuter `start WI-NNN --authorities-digest <empreinte>`. Exiger autorisation,
+   décision, conversation, branche, périmètre, applicabilités, cible et dépendances
+   `DONE`. Conserver `base_head`, ancêtre ou égal au HEAD canonique capturé dans
+   `start_head`. Après le commit des records, créer la branche ou avancer celle
+   située à `start_head` par fast-forward. Refuser toute divergence. Le preflight
+   complet doit réussir avant commit et après checkout. Un échec restaure l’état Git
+   et les records et interdit l’écriture métier.
+4. Avant chaque écriture métier, exiger `IN_PROGRESS`, la branche dédiée et
+   `preflight WI-NNN --path <chemin>` réussi pour tous les chemins autorisés concernés.
 
 ### Preuve de lecture des autorités
 
-Les autorités d’un Work Item sont les documents de base routés par
-`docs/agent-governance/mandatory-documents.v1.json` plus ceux des scopes que ses
-`authorized_paths` touchent (`development`, `contracts`, `data`, `governance`,
-`architecture`, `runtime`, déduits des préfixes de chemin). `context-manifest` en
-calcule l’empreinte SHA-256 fichier par fichier, puis une empreinte globale,
-`MANIFEST_DIGEST`. `--scope` élargit la lecture à un scope sans préfixe propre
-(`security`, `recovery`) ou jugé applicable ; l’empreinte exigée par `start` reste
-celle du Work Item seul, telle que `context-manifest WI-NNN` l’affiche sans `--scope`.
-Les records tenus par Project Control lui-même (roadmap, registre de branches,
-classifications, Project State) n’en font pas partie : ils changent à chaque
-transition sans porter d’autorité nouvelle. `HUMAN_DECISIONS.md` en fait partie : une
-décision enregistrée est une autorité. Quand le registre a été coupé en deux volumes
-(voir plus bas), c’est le **carnet vivant** qui est routé, sommaire compris ; le volume
-relié ne l’est pas et n’entre donc dans aucune empreinte.
+`start` et `resume` exigent l’empreinte courante sans la fournir. L’Agent Run enregistre
+`authorities_read` (chemins, SHA-256, empreinte globale, domaines, HEAD et date).
+Les records de suivi automatiques sont exclus. Le carnet des décisions et son
+sommaire restent inclus. L’empreinte établit la version présentée. Elle ne démontre
+ni lecture effective ni compréhension. Ne jamais promettre davantage.
 
-`start` et `resume` refusent sans `--authorities-digest` égal à l’empreinte courante,
-et ne l’affichent jamais : l’agent la présente après avoir lu, le contrôleur ne la
-fournit pas. L’Agent Run créé enregistre `authorities_read` — empreinte, liste des
-fichiers et de leurs SHA-256, scopes, HEAD, horodatage — comme preuve versionnée.
-Le preflight vérifie ensuite `AUTHORITY_MANIFEST_PRESENT`, `_COMPLETE` et `_CURRENT` ;
-une autorité modifiée depuis la lecture (Charter amendé, nouvelle décision, ADR
-accepté) met le preflight en échec, `status` signale `authorities: STALE`, et `close`
-refuse (`AUTHORITY_MANIFEST_AT_CLOSE`). Une autorité que le Work Item est lui-même
-autorisé à écrire (`authorized_paths`) fait exception : l’agent en est l’auteur sous
-autorisation, ses propres écritures ne périment pas sa preuve. Le travail reprend
-seulement après une nouvelle lecture, enregistrée depuis la canonique :
+Le preflight contrôle `AUTHORITY_MANIFEST_PRESENT`, `_COMPLETE` et `_CURRENT`.
+Une modification hors des chemins que la mission peut elle-même écrire rend la preuve
+`STALE` et interdit la clôture (`AUTHORITY_MANIFEST_AT_CLOSE`). Committer le travail,
+revenir sur la canonique, relire les documents à jour, lancer
+`acknowledge-authorities WI-NNN --authorities-digest <empreinte>`, puis réaligner
+la branche par fast-forward ou merge. Seules les exécutions historiques couvertes
+par `legacy_baseline` ou `authorities_baseline` déclarées par décision humaine sont
+exemptes. Toute omission ultérieure fait échouer l’audit.
 
-```bash
-python3 -B scripts/project_control.py acknowledge-authorities WI-NNN --authorities-digest <MANIFEST_DIGEST>
-```
+### Blocage et reprise
 
-Depuis la branche d’un Work Item, cela signifie : committer le travail en cours,
-revenir sur la canonique, `acknowledge-authorities`, puis réaligner la branche sur la
-canonique (fast-forward ou merge, comme `resume` le fait) ; à la clôture, l’agent est
-déjà sur la canonique.
+Lire [la procédure](../../project_control/REFERENCE.md#blocage-et-reprise).
+`block` exige une mission autorisée ou active et une nouvelle décision précisant la
+dépendance externe, son code et la condition de reprise. Passer mission, registre et
+exécution active à `BLOCKED`. Conserver les commits et toutes les preuves, même en échec.
+La mission libère la place active.
 
-**Portée exacte de cette preuve, à ne pas dépasser en la présentant.** Elle établit que
-le travail a démarré depuis le texte courant de chaque autorité, et qu’une modification
-ultérieure de l’une d’elles invalide la preuve jusqu’à une nouvelle lecture enregistrée.
-Elle n’établit pas qu’un agent a compris, ni même qu’il a lu : un agent peut appeler
-`context-manifest` et reprendre l’empreinte sans lire une ligne. Ce que la mécanique
-ferme, c’est la dérive silencieuse — travailler sur une version périmée des règles, ou
-prétendre après coup les avoir eues sous les yeux. Aucun document du squelette, aucune
-vitrine, ne doit promettre davantage.
-
-Un Agent Run antérieur à la baseline d’adoption (`legacy_baseline`) est exempt, de même
-qu’un Agent Run présent à la baseline de preuve de lecture (`authorities_baseline` dans
-Project State, déclarée par décision humaine quand un projet adopte la preuve de lecture
-avec des Agent Runs déjà enregistrés : l’histoire est figée à ce commit, jamais
-reconstruite) ; tout
-Agent Run postérieur sans `authorities_read` met l’audit en échec.
-
-`base_head` conserve la baseline contre laquelle le Work Item a été autorisé.
-`start` doit être lancé depuis la branche canonique déclarée : il capture son HEAD
-courant dans `start_head`, exige que `base_head` en soit un ancêtre (égalité admise),
-écrit et committe les records du démarrage sur la canonique, puis crée la branche
-déclarée depuis ce commit — ou avance par fast-forward une branche préexistante
-située à `start_head`. Il ne réécrit jamais `base_head`. Une ascendance invalide, une
-branche canonique divergente ou une branche WI préexistante à un autre tip est
-refusée.
-
-`start` ne passe le Work Item à `IN_PROGRESS` qu’après le preflight complet, vérifié
-sur la canonique avant le commit puis sur la branche après le checkout. Le Work Item
-doit être autorisé, relié à une Human Decision et une Conversation, porter sa
-branche/base/start/scope, déclarer l’applicabilité de chaque gate et son
-`runtime_target`, et avoir toutes ses dépendances `DONE`. Un échec restaure la
-branche, annule le commit de records et interdit l’écriture métier. Une écriture
-métier exige ensuite cette branche, ce statut et un chemin inclus dans
-`authorized_paths`.
-
-`block` s’exécute depuis la canonique, accepte un Work Item `AUTHORIZED` ou
-`IN_PROGRESS` et une nouvelle Human Decision. Il enregistre une dépendance externe,
-un `reason_code` et une condition explicite de reprise ; il passe le Work Item et le
-registre à `BLOCKED`, clôt l’Agent Run courant avec `result=BLOCKED` s’il existe, et
-committe ces records. Les preuves et leurs statuts, y compris `FAILED`, restent
-inchangés ; le travail déjà committé sur la branche du Work Item reste en place.
-`BLOCKED` est non actif : un autre Work Item peut démarrer.
-
-`resume` exige un Work Item `BLOCKED`, une nouvelle décision confirmant exactement
-la condition de reprise et un checkout propre sur la branche canonique déclarée.
-Il résout le block record sans le supprimer, conserve `base_head` et le
-`start_head` initial du Work Item, crée un nouvel Agent Run avec son propre
-`start_head` (le HEAD canonique au moment de la reprise) et committe ces records
-sur la canonique. La branche est ensuite alignée sur le tip canonique sans
-réécriture d’histoire : fast-forward si elle est en retard, sinon commit de merge
-de la canonique dans la branche. Un conflit métier annule le merge et refuse la
-reprise ; rebase, cherry-pick et perte d’un commit historique restent exclus. Un
-échec restaure les records, annule le commit de records et l’état Git de la
-transaction.
-
-Les décisions de transition contiennent une seule occurrence de `Chosen option:
-AUTHORIZE`, `Related Work Item: WI-NNN` et `Project Control action: BLOCK` ou
-`RESUME`. Le blocage porte aussi `Block reason code` et `Resume condition recorded` ;
-la reprise porte `Resume condition confirmed`, avec la condition exacte. Voir les
-[commandes et champs](project_control/README.md#blocage-et-reprise).
+`resume` exige une mission bloquée et une nouvelle décision confirmant exactement la
+condition. Résoudre le blocage sans effacer l’historique. Conserver les deux origines
+de la mission, créer une exécution avec son propre `start_head` et aligner la branche
+sur la canonique par fast-forward ou merge. Aucun rebase, cherry-pick ou abandon de
+commit. En cas de conflit ou d’échec, annuler la transaction et restaurer Git et les records.
 
 ### Langue
 
-Le Project Owner choisit aussi la **langue** dans laquelle le contrôleur s’adresse à lui — `FR` ou `EN`, enregistrée dans `language` (Project State), demandée par l’interview `FIRST_START` au même titre que le style de retour, `UNKNOWN` tant qu’elle n’a pas été posée, et exigée pour clore l’initialisation. Elle gouverne la **prose destinée à un humain** : `status` et la vue roadmap. Elle ne gouverne pas les noms de vérifications (`PASS: CORE_ALIGNED`), les lignes de rapport ni les messages de refus : ce sont des identifiants d’un vocabulaire fermé, sur lesquels s’appuient la suite de tests, la gate de commit et tout outil qui lit la sortie — les traduire les rendrait instables. La vue montre en outre les mots du Project Owner **tels qu’il les a écrits** : elle ne les traduit jamais. En changer plus tard est une décision humaine, comme pour le style de retour.
+Le propriétaire choisit `FR` ou `EN` à l’initialisation. `language` reste `UNKNOWN`
+jusqu’à sa réponse, indispensable à la clôture de FIRST_START. Traduire la prose de
+status et de la vue. Préserver les mots du propriétaire, les noms des contrôles, les
+rapports et les refus. Tout changement de langue exige une décision humaine.
 
 ## Impact Map obligatoire
 
@@ -247,44 +170,21 @@ Un Work Item `BLOCKED` est non actif et reste reprenable avec sa provenance.
 
 Interdit : `git add .`, `git add -A`, `git reset --hard`, `git clean`, force push et nettoyage global d’un checkout. Ajouter uniquement des chemins explicites. Préserver les modifications préexistantes. Tout chemin changé doit être suivi, ignoré intentionnellement ou explicitement classé.
 
-Ces règles sont rendues mécaniques par la gate de commit, installée une fois par checkout
-avec `python3 -B scripts/project_control.py install-gate` : la commande copie le fichier
-versionné `scripts/hooks/pre-commit` **hors de l’arbre de travail**, là où Git l’exécute.
-Le fichier versionné reste la référence — il voyage avec le template, `template-upgrade`
-le met à jour, et `install-gate` se relance après chaque montée de version pour que la
-copie lui reste identique ; `status` dit d’où la gate s’exécute et l’audit refuse une copie
-qui diverge de sa référence. Avant chaque commit, il exécute l’audit du mode courant sur
-le worktree — `bootstrap-audit` en Bootstrap Mode, `audit` en Normal Mode, donc
-allowlist d’initialisation, chemins autorisés du Work Item actif et traçabilité, sur
-tout changement présent, indexé ou non — et, en Normal Mode, refuse sur la branche
-canonique tout chemin indexé autre que records administratifs, `reports/` et
-`provenance/`. Un merge d’intégration n’est pas un
-développement et passe. Une maintenance du core du template ou une écriture
-directement autorisée sur la canonique s’exécute avec
-`PROJECT_CONTROL_HOOK_OVERRIDE="<mandat humain>"`, qui est le mandat explicite exigé
-plus haut, rendu visible dans la commande elle-même.
+Installer `python3 -B scripts/project_control.py install-gate` dans chaque checkout et
+après chaque mise à niveau. Git exécute une copie externe de `scripts/hooks/pre-commit`.
+Un commit ne peut la supprimer, mais un utilisateur du terminal le peut. Si elle est
+absente, modifiée ou seulement dans l’arbre (`core.hooksPath scripts/hooks`), arrêter
+le travail, informer le propriétaire et rétablir le hook avant toute autre écriture.
 
-Un renommage compte des deux côtés : déplacer un fichier autorise son emplacement
-d'arrivée **et** son retrait de l'emplacement de départ. Le preflight, l'audit et la gate
-de commit classent donc l'origine comme la destination ; sortir un fichier de son
-emplacement exige que cet emplacement soit lui aussi dans les `authorized_paths`.
-
-Sur la branche d'un Work Item, la gate applique les `authorized_paths` du Work Item actif à
-**tout** chemin indexé, et pas seulement au code métier : un chemin refusé par le preflight
-est refusé au commit. Elle exige pour cela exactement un Work Item `IN_PROGRESS`.
-
-Un commit ne peut pas emporter la gate : ce que Git exécute n'est pas dans l'arbre qu'un
-commit écrit. Retirer le fichier versionné reste possible et ne désarme rien — la copie
-tourne toujours et refuse. L'ancien mode (`core.hooksPath scripts/hooks`, la gate dans
-l'arbre) fonctionne encore et reste signalé comme tel par `status` et l'audit : il expose
-au retrait par un simple commit.
-
-Limite résiduelle, assumée : qui dispose d'un terminal peut effacer la copie installée. Ce
-n'est plus un commit déguisé en travail autorisé, c'est un geste explicite hors du projet,
-qu'aucune tâche légitime n'exige et que `status` et l'audit constatent au contrôle suivant.
-Un agent qui constate une gate absente, modifiée, ou seulement dans l'arbre, la rétablit
-(`install-gate`) avant toute autre écriture et le signale au Project Owner ; il ne poursuit
-pas son travail.
+Avant commit, auditer séparément l’arbre et l’index selon le mode. Contrôler aussi les
+modifications non indexées. Appliquer l’allowlist bootstrap ou les règles de traçabilité et
+de périmètre. Sur la branche de travail, exiger exactement une mission `IN_PROGRESS`
+et autoriser chaque chemin indexé, y compris les deux extrémités d’un renommage,
+quel que soit le type du fichier. Sur la canonique en mode normal, seuls les records,
+`reports/` et `provenance/` sont admis hors merge d’intégration valide.
+La maintenance du modèle ou une écriture expressément autorisée sur la canonique
+exige un mandat humain explicite visible dans la commande
+`PROJECT_CONTROL_HOOK_OVERRIDE="<mandat humain>"`.
 
 ## Dossier accordé — double arrêt
 
@@ -377,7 +277,7 @@ rendu (mandat, livrable…) est déclaré, pas vérifié — le contrôleur prou
 sens ; un contenu transformé à l’extraction (Git LFS, fins de ligne, filtres) apparaît comme un
 élément à rendre ou abandonner ; un simple fichier glissé dans les dossiers que Git tient pour
 lui (`objects`, `refs`, `logs`) n’est pas inventorié. Commandes et fichier de preuves :
-[Project Control](project_control/README.md#copies-du-dépôt--le-tableau-des-clés).
+[Project Control](../../project_control/REFERENCE.md#copies-du-dépôt--le-tableau-des-clés).
 
 ## Retours au Project Owner
 
@@ -423,105 +323,44 @@ Un shared service reste technique. Un orchestrateur ne connaît que `job_id`, `d
 
 ## Autorité humaine, provenance et DONE
 
-Une décision humaine documentée est requise pour promotion, activation, canonicalisation, cutover, irréversibilité, conflit architectural et risque accepté. `UNKNOWN` reste `UNKNOWN` jusqu’à preuve ou décision.
+Décision humaine documentée obligatoire pour promotion, activation, canonicalisation,
+cutover, irréversibilité, conflit architectural et risque accepté. Conserver `UNKNOWN`
+jusqu’à preuve ou décision. Seul `close` après intégration sur la canonique produit
+`DONE`. Lire la [Definition of Done](../governance/DEFINITION_OF_DONE.md) et le
+[contrat de preuve](../../project_control/REFERENCE.md#format-des-preuves) avant
+de constituer les rapports et de clôturer.
 
-Ne pas confondre `DONE` avec les niveaux de preuve de la
-[Definition of Done](docs/governance/DEFINITION_OF_DONE.md). Chaque Work Item déclare
-`runtime_target` : `NOT_APPLICABLE`, `CONTROLLED_NON_PRODUCTION_RUNTIME` ou
-`PRODUCTION`. Une cible runtime rend `runtime_proof` obligatoire ; `deployment`
-reste déclaré séparément. `RUNTIME_PROVEN` ne vaut jamais `PRODUCTION_VERIFIED`.
+Déclarer chaque applicabilité et `runtime_target` parmi `NOT_APPLICABLE`,
+`CONTROLLED_NON_PRODUCTION_RUNTIME` ou `PRODUCTION`. Toute inconnue bloque.
+Marquer explicitement les contrôles inapplicables. Une cible runtime exige
+`runtime_proof`, indépendamment du déploiement. `RUNTIME_PROVEN` ne suffit jamais à
+`PRODUCTION_VERIFIED`. Pour chaque contrôle applicable, atteindre le statut requis
+et fournir les preuves locales vérifiables prévues, avec références Git et empreintes.
+Après reprise, couvrir au moins le nouveau `start_head`. Garder les rapports antérieurs
+sans les substituer aux nouveaux. Ne jamais convertir une absence ou un échec en succès.
+Conserver les journaux d’échec avec leur explication. Le contrôleur refuse un succès
+contredit par toutes les pièces lisibles. Il vérifie les pièces sans certifier l’exécution.
 
-Toute applicabilité `UNKNOWN` bloque `DONE`. Une gate applicable exige le statut
-correspondant à sa cible et un rapport JSON local vérifiable selon
-[Project Control](project_control/README.md) ; une gate non applicable est
-explicitement `NOT_APPLICABLE`. Le contrôleur vérifie les déclarations, références
-Git et empreintes, pas la vérité indépendante d’une exécution décrite dans un
-rapport. Une preuve manquante ou échouée ne peut pas être transformée en réussite. Une preuve qui
-annonce `PASS` alors que **toutes** les pièces qu'elle cite rapportent un échec est refusée : le
-contrôleur n'exécute pas la campagne, mais il lit ce que la preuve donne à lire, et une preuve ne
-peut pas contredire tout ce qu'elle montre. Garder le journal d'une campagne ratée à côté de ce qui
-a réussi reste la bonne conduite, et ne fait pas échouer la clôture.
-Après une reprise, la preuve de réussite doit couvrir au moins le `start_head` du
-nouvel Agent Run. Les rapports historiques restent vérifiables et conservés ; ils
-ne remplacent pas cette nouvelle preuve. Seul `close` peut produire `DONE`.
+Une adoption avec historique exige une décision fixant `legacy_baseline`. Jamais de
+substitution par HEAD. Les clôtures antérieures sont vérifiées octet par octet, jamais
+reconstruites ni requalifiées. Les règles nouvelles s’appliquent après cette origine.
+Une décision antérieure inchangée garde son vocabulaire, avec son objet, son autorisation
+et ses deux confirmations si nécessaire. Toute réécriture rétablit les exigences courantes.
+Toute nouvelle transition exige un mandat complet, valide et favorable.
 
-Un projet qui adopte le contrôleur avec un historique déclare une baseline
-d’adoption par décision humaine (`legacy_baseline` dans Project State) : les
-clôtures antérieures restent figées et vérifiées octet pour octet, jamais
-reconstruites ni requalifiées ; tout le travail postérieur suit les règles de preuve
-courantes. Le contrôleur ne substitue jamais `HEAD` à cette baseline.
+### Deux volumes
 
-Cette promesse couvre aussi le **vocabulaire** des décisions. Une décision enregistrée avant
-la baseline, et inchangée depuis, est lue telle qu'elle a été écrite : une règle de forme
-introduite par une version ultérieure du squelette ne la requalifie pas. Ce qu'une décision
-doit porter reste exigé d'elle — son objet, son autorisation, et ses deux confirmations si
-elle sort du dossier accordé. L'exemption suit l'état et non le nom : une décision réécrite
-depuis la baseline repasse sous la règle courante. Aucune transition d'aujourd'hui n'en
-bénéficie : `create-work-item`, `block`, `resume` et `close` lisent leur mandat en entier,
-si bien qu'un refus enregistré ne peut jamais autoriser un travail nouveau.
+Lire [la procédure](../../project_control/REFERENCE.md#deux-volumes--carnet-vivant-et-volume-relié).
+Seule une décision humaine autorise `decision bind --human-decision HD-NNN` depuis
+la canonique propre. Le contrôleur vérifie et committe la transaction ou l’annule entièrement.
+Les décisions figées à la baseline d’adoption vont dans `HUMAN_DECISIONS_VOLUME_1.md`,
+jamais reconstruites ni requalifiées. Le carnet vivant conserve les décisions ultérieures,
+reçoit les nouvelles et contient un sommaire fidèle. Ce sommaire sert à retrouver le texte
+original par `decision show HD-NNN`. Seul le texte intégral fait foi. La preuve de lecture
+du carnet ne couvre pas le volume. Lire le mandat entier avant toute transition.
 
-### Deux volumes : le carnet vivant et le volume relié
-
-Le registre des décisions est lu à chaque démarrage et ne fait que grossir. Un projet peut
-le couper en deux, **sur décision humaine et par le contrôleur seul** :
-
-- le **carnet vivant**, `docs/governance/HUMAN_DECISIONS.md`, garde les décisions
-  postérieures à la baseline d’adoption et reçoit un **sommaire** — une ligne par décision
-  reliée : numéro, date, `Decision`, première ligne de `Chosen option`, recopiées telles
-  qu’elles ont été écrites. Il reste l’autorité routée, lue à chaque `start` ;
-- le **volume relié**, `docs/governance/HUMAN_DECISIONS_VOLUME_1.md`, garde les décisions
-  figées par la baseline d’adoption, **à l’octet près**. Il n’est pas routé : on ne le lit
-  pas au démarrage, on l’ouvre au besoin avec `decision show HD-NNN`.
-
-La ligne de coupe est la baseline d’adoption déjà déclarée : aucun objet nouveau, aucune
-troisième baseline. La promesse « jamais reconstruites ni requalifiées » s’étend au
-déplacement — relier une décision ne la réécrit pas, ne la résume pas et ne lui retire pas
-l’exemption de vocabulaire ci-dessus : le contrôleur résout, audite et affiche une décision
-dans l’un ou l’autre volume, indifféremment.
-
-`decision bind --human-decision HD-NNN` exécute la coupe depuis la canonique, sur un
-worktree propre, et committe lui-même le résultat. Il **refuse** et n’écrit rien si le projet
-ne déclare pas de baseline d’adoption, si un seul bloc figé diffère de sa forme à la
-baseline, si une seule référence cesserait de se résoudre, ou si un volume existe déjà :
-relier de nouveau est une décision humaine, pas une répétition. Une décision neuve est
-toujours enregistrée dans le carnet vivant, jamais dans un volume. `decision show HD-NNN`
-est en lecture seule.
-
-Le volume **nomme le commit auquel il a été relié** (`Adoption baseline:`), et c’est à ce
-commit-là que l’audit compare — jamais à la baseline que le projet déclare aujourd’hui, qui peut
-légitimement avancer. Le contrôle `DECISION_VOLUMES_CONSISTENT` vérifie à chaque audit, dans cet
-ordre : **qu’aucune décision n’a disparu** — chaque décision enregistrée à cette origine est
-encore dans l’un des deux volumes, même si aucun record ne la cite ; que chaque bloc relié est
-identique à sa forme à cette origine ; que le sommaire est **complet et fidèle** — une ligne par
-décision reliée, et chaque ligne exactement celle que le contrôleur écrirait aujourd’hui pour la
-décision qu’elle nomme ; qu’aucune décision n’est dans les deux volumes ; et qu’aucune décision
-postérieure à la ligne de coupe n’a été reliée. Vérifier seulement l’intégrité de ce qu’on
-retrouve laisserait une décision que personne ne cite disparaître avec sa ligne de sommaire.
-Origine illisible, origine non nommée, déclaration d’adoption retirée : échec explicite, jamais
-substitution silencieuse. Un projet qui n’a rien relié se comporte exactement comme avant : le
-volume n’existe pas, et rien ne change.
-
-Un bloc va de son titre `## HD-NNN` au titre suivant, ou à la fin du fichier ; les lignes vides
-qui l’entourent lui appartiennent, et l’égalité se juge sur ce texte. La reliure est une
-transaction comme les autres écritures administratives : elle écrit, vérifie, committe, et
-défait tout si l’une des trois échoue — un refus ne laisse jamais une demi-reliure.
-
-Trois choses restent distinctes, et une décision reliée n’en franchit aucune : **retrouvée** n’est
-pas **admissible**, et **admissible** n’est pas **lue**. Vivre dans un volume ne crée aucune
-exemption : une transition d’aujourd’hui lit son mandat en entier, où qu’il soit enregistré. Et la
-preuve de lecture atteste ce que le manifeste énumère — le carnet vivant et son sommaire — jamais
-le texte conservé dans le volume : `decision show` donne accès au texte, il ne fabrique pas une
-preuve de lecture.
-
-Les lignes de sommaire sont des **repères**, pas des énoncés de décision : coupées, elles ne
-disent pas ce qui vient après, et deux décisions peuvent partager le même début. Seul le texte
-conservé dans le volume énonce le choix humain ; l’identifiant est ce qui permet de le retrouver.
-
-Le contrôleur **rappelle, il ne relie jamais de lui-même**. Tant qu’aucun volume n’existe, qu’une
-baseline d’adoption est déclarée et que les décisions figées pèsent au moins un tiers du registre,
-`status` le dit en une ligne et nomme la commande. Une fois la reliure faite, cette ligne cède la
-place au décompte des deux volumes. Deux limites assumées : le carnet vivant se remplit à nouveau,
-et relier une seconde fois demanderait de déplacer la ligne de coupe — une décision humaine et une
-mécanique que cette version ne construit pas ; le journal du squelette lui-même n’est routé nulle
-part, si bien qu’un chantier sur le squelette n’est pas tenu de le lire. Les deux sont inscrites
-comme dettes connues dans la feuille de route.
+Sans baseline, avec volume préexistant, différence ou référence perdue, refuser la reliure.
+Le contrôle `DECISION_VOLUMES_CONSISTENT` vérifie l’origine nommée à la reliure, même
+après changement de baseline, la conservation de toutes les décisions, la fidélité
+des blocs et du sommaire, l’absence de doublon et le respect de la coupure.
+Origine illisible ou retirée, arrêt. Aucune reliure automatique.

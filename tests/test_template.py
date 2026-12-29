@@ -186,8 +186,12 @@ class GeneralProjectSkeletonTests(unittest.TestCase):
             configured = run_git(root, "config", key, value)
             self.assertEqual(configured.returncode, 0, configured.stdout + configured.stderr)
         stage_explicit_files(root)
+        # Avoid a detached Git maintenance process writing info/refs or
+        # objects/info/packs after a short-lived fixture starts its cleanup.
         commit = run_git(
             root,
+            "-c",
+            "maintenance.auto=false",
             "-c",
             "user.name=Fixture Owner",
             "-c",
@@ -1050,6 +1054,148 @@ class GeneralProjectSkeletonTests(unittest.TestCase):
         )
         self.assertEqual(blocked.returncode, 0, blocked.stdout + blocked.stderr)
         return load_json(root / f"project_control/work-items/{work_item_id}.json")
+
+    def test_323_guide_is_scoped_read_only_and_verified(self) -> None:
+        temporary, root = self.make_copy()
+        self.addCleanup(temporary.cleanup)
+        before = self.snapshot_repository(root)
+        menu = run_control(root, "guide")
+        self.assertEqual(menu.returncode, 0, menu.stderr)
+        self.assertIn("evidence", menu.stdout)
+        start = run_control(root, "guide", "start")
+        self.assertEqual(start.returncode, 0, start.stderr)
+        self.assertIn("## Cycle de travail", start.stdout)
+        self.assertNotIn("## Copies du dépôt", start.stdout)
+        self.assertNotEqual(run_control(root, "guide", "../AGENTS.md").returncode, 0)
+        self.assertEqual(before, self.snapshot_repository(root))
+        manual = root / "project_control/REFERENCE.md"
+        manual.write_bytes(manual.read_bytes() + b"unauthorized edit")
+        self.assertNotEqual(run_control(root, "guide", "start").returncode, 0)
+
+    def test_323_size_is_opt_in_and_preserves_the_proof(self) -> None:
+        temporary, root = self.make_copy()
+        self.addCleanup(temporary.cleanup)
+        args = ("context-manifest", "--scope", "development", "--json")
+        before = json.loads(run_control(root, *args).stdout)
+        self.assertNotIn("size", before)
+        result = run_control(root, *args, "--size")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        after = json.loads(result.stdout)
+        self.assertEqual(after["entries"], before["entries"])
+        self.assertEqual(after["manifest_digest"], before["manifest_digest"])
+        paths = [e["path"] for e in after["entries"]]
+        self.assertEqual(after["size"]["characters"],
+                         sum(len((root / path).read_bytes().decode("utf-8")) for path in paths))
+        self.assertEqual(after["size"]["bytes"], sum((root / path).stat().st_size for path in paths))
+        self.assertEqual(len(paths), len(set(paths)))
+        self.assertIn("project_control/README.md", paths)
+        self.assertIn("docs/agent-governance/AGENTS.core.md", paths)
+        self.assertIn("docs/governance/HUMAN_DECISIONS.md", paths)
+
+    def test_323_reference_drift_refuses_audit_and_reading(self) -> None:
+        temporary, root = self.make_copy()
+        self.addCleanup(temporary.cleanup)
+        manual = root / "project_control/REFERENCE.md"
+        self.assertIn("project_control/REFERENCE.md", load_json(root / self.CORE_MANIFEST)["core"])
+        original = manual.read_bytes()
+        manual.write_bytes(original + b"\nChanged.\n")
+        for args in [("audit",), ("context-manifest", "--scope", "development")]:
+            result = run_control(root, *args)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("REFERENCE.md", result.stdout + result.stderr)
+            self.assertNotIn("MANIFEST_DIGEST:", result.stdout)
+        manual.write_bytes(original)
+        self.assertEqual(run_control(root, "audit").returncode, 0)
+        manual.unlink()
+        self.assertNotEqual(run_control(root, "context-manifest").returncode, 0)
+
+    def test_323_reading_budget_and_reference_index(self) -> None:
+        self.skip_unless_template("the development reading budget is measured on the template only")
+        control = self.control_module.ProjectControl(ROOT)
+        paths = [e["path"] for e in control.authority_manifest(["development"])["entries"]]
+        self.assertNotIn("project_control/REFERENCE.md", paths)
+        guide = (ROOT / "project_control/README.md").read_text(encoding="utf-8")
+        self.assertIn("REFERENCE.md#format-des-preuves", guide)
+        # A growing project charter or a human decision must never be truncated to meet a budget.
+        common = ["project_control/README.md", "docs/agent-governance/AGENTS.core.md"]
+        self.assertLessEqual(sum(len((ROOT / p).read_text(encoding="utf-8")) for p in common), 29000)
+
+    def test_322_roadmap_audits_once_and_keeps_gate_information(self) -> None:
+        temporary, root = self.make_normal_copy()
+        self.addCleanup(temporary.cleanup)
+        control = load_project_control().ProjectControl(root)
+        with unittest.mock.patch.object(control, "audit_findings", wraps=control.audit_findings) as audit:
+            view = control.roadmap_view_model()
+            audit.assert_called_once_with()
+        self.assertEqual(view["verification"]["audit_status"], "PASS")
+        items = control.status_payload()["work_items"]
+        self.assertTrue(items)
+        for key in ("missing_gates", "authorities"):
+            self.assertEqual({i["work_item_id"]: i.get(key) for i in view["work_items"]},
+                             {i["work_item_id"]: i.get(key) for i in items})
+
+    def test_322_ignored_link_is_still_refused(self) -> None:
+        temporary, root = self.make_copy()
+        self.addCleanup(temporary.cleanup)
+        link = root / "data/runtime/ignored.json"
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(root / "README.md")
+        audit = run_control(root, "audit")
+        self.assertNotEqual(audit.returncode, 0)
+        self.assertIn("FAIL: NO_SYMLINKS", audit.stdout)
+
+    def test_322_transient_json_does_not_block_an_authorized_commit(self) -> None:
+        temporary, root = self.make_normal_copy()
+        self.addCleanup(temporary.cleanup)
+        result = self.create_lifecycle_work_item(root, "WI-001", "HD-102",
+                                                 authorized_path="modules/example.py", code="APPLICABLE")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        started = self.start_command(root, "WI-001", "--path", "modules/example.py")
+        self.assertEqual(started.returncode, 0, started.stdout)
+        self.install_commit_hook(root)
+        path = root / "data/runtime/partial.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('{"pending":', encoding="utf-8")
+        self.assertEqual(run_git(root, "check-ignore", "-q", "--", "data/runtime/partial.json").returncode, 0)
+        (root / "modules/example.py").write_text("value = 1\n", encoding="utf-8")
+        self.assertEqual(run_git(root, "add", "--", "modules/example.py").returncode, 0)
+        for args in [("audit",), ("preflight", "WI-001"), ("pre-commit",)]:
+            check = run_control(root, *args)
+            self.assertEqual(check.returncode, 0, check.stdout)
+        commit = run_git(root, "commit", "-m", "fixture: authorized change (WI-001)")
+        self.assertEqual(commit.returncode, 0, commit.stdout + commit.stderr)
+
+    def test_322_tracked_and_untracked_json_remain_checked(self) -> None:
+        temporary, root = self.make_copy()
+        self.addCleanup(temporary.cleanup)
+        path = root / "data/generated/résumé.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{", encoding="utf-8")
+        self.assertEqual(run_git(root, "add", "-f", "--", str(path)).returncode, 0)
+        self.assertIn("FAIL: JSON_SYNTAX", run_control(root, "audit").stdout)
+        path.write_text("{}", encoding="utf-8")
+        (root / "untracked.json").write_text("{", encoding="utf-8")
+        self.assertIn("FAIL: JSON_SYNTAX", run_control(root, "audit").stdout)
+        (root / "untracked.json").unlink()
+        (root / "project_control/project-state.v1.json").write_text("{", encoding="utf-8")
+        self.assertNotEqual(run_control(root, "audit").returncode, 0)
+
+    def test_322_missing_hook_is_a_warning(self) -> None:
+        temporary, root = self.make_copy()
+        self.addCleanup(temporary.cleanup)
+        audit = run_control(root, "audit")
+        self.assertEqual(audit.returncode, 0, audit.stdout)
+        self.assertIn("WARN: COMMIT_GATE", audit.stdout)
+        self.assertNotIn("PASS: COMMIT_GATE", audit.stdout)
+
+    def test_322_no_tag_does_not_establish_a_promotion(self) -> None:
+        self.skip_unless_template("template version display")
+        temporary, root = self.make_copy()
+        self.addCleanup(temporary.cleanup)
+        view = json.loads(run_control(root, "roadmap-view", "--json").stdout)
+        self.assertEqual(view["stats"][0]["value"], view["verification"]["skeleton_version"])
+        self.assertIn("non vérifiable", view["now"][0]["text"])
+        self.assertNotIn("dernière promue", view["now"][0]["text"])
 
     def test_foundation_02_normal_mode_without_active_work_item_refuses_business_write(self) -> None:
         temporary, root = self.make_normal_copy()
@@ -3031,7 +3177,7 @@ class GeneralProjectSkeletonTests(unittest.TestCase):
         doctrine and the Project Control guide name the two volumes, the cut line, and the fact
         that binding never reconstructs nor requalifies a decision."""
         doctrine = (ROOT / "docs/agent-governance/AGENTS.core.md").read_text(encoding="utf-8")
-        guide = (ROOT / "project_control/README.md").read_text(encoding="utf-8")
+        guide = (ROOT / "project_control/REFERENCE.md").read_text(encoding="utf-8")
         for expected in ("HUMAN_DECISIONS_VOLUME_1.md", "decision bind", "decision show"):
             self.assertIn(expected, doctrine, f"the core doctrine names {expected}")
         for expected in ("HUMAN_DECISIONS_VOLUME_1.md", "decision bind", "decision show",
@@ -4925,7 +5071,8 @@ class GeneralProjectSkeletonTests(unittest.TestCase):
             "--authorized-by", "Project Owner",
             "--path", "CLAUDE.md", "--path", "FIRST_START.md", "--path", "ADOPTION.md",
             "--path", "scripts", "--path", "tests", "--path", "project_control/schemas",
-            "--path", "project_control/README.md", "--path", "docs/governance/DEFINITION_OF_DONE.md",
+            "--path", "project_control/README.md", "--path", "project_control/REFERENCE.md",
+            "--path", "docs/governance/DEFINITION_OF_DONE.md",
             "--path", "docs/agent-governance/AGENTS.core.md", "--path", self.CORE_MANIFEST,
             "--conflict-gate", "INDEPENDENT", "--direct-impact", "core files",
             "--indirect-impact", "every agent session", "--authority-impact", "AGENTS.core.md",
@@ -5478,7 +5625,8 @@ class GeneralProjectSkeletonTests(unittest.TestCase):
         temporary, root = self.make_copy()
         self.addCleanup(temporary.cleanup)
         findings = self.control_module.ProjectControl(root).bootstrap_findings()
-        self.assertTrue(all(item.status == "PASS" for item in findings), findings)
+        self.assertEqual([(i.check, i.status) for i in findings if i.status != "PASS"],
+                         [("COMMIT_GATE", "WARN")], findings)
 
     def test_b_charter_write_is_allowed_in_bootstrap_mode(self) -> None:
         self.assertEqual(
@@ -5557,6 +5705,7 @@ class GeneralProjectSkeletonTests(unittest.TestCase):
         self.assertEqual(item["base_head"], base_head)
         self.assertEqual(item["start_head"], initialization_head)
         self.assertIn("INITIALIZATION_STATUS: COMPLETE", (root / "FIRST_START.md").read_text())
+        self.install_commit_hook(root)
         findings = self.control_module.ProjectControl(root).preflight_findings(
             "WI-001", ["docs/first-change/README.md"]
         )
@@ -8202,7 +8351,7 @@ except KeyboardInterrupt:
 
     def test_the_doctrine_and_the_command_guide_describe_the_copies(self) -> None:
         core = (ROOT / "docs/agent-governance/AGENTS.core.md").read_text(encoding="utf-8")
-        guide = (ROOT / "project_control/README.md").read_text(encoding="utf-8")
+        guide = (ROOT / "project_control/REFERENCE.md").read_text(encoding="utf-8")
         for command in ("copy open", "copy return", "copy check", "copy move", "copy close", "copy cleanup"):
             self.assertIn(command, guide)
         for notion in ("tableau des clés", "fiche de sortie", "COPIES_RETURNED", "copy open"):

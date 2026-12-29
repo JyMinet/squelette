@@ -3041,3 +3041,9 @@ reste vierge dans le template : il appartient aux projets dérivés, pas au temp
   + pack `runtime_proof/`), provenance complétée (`becc60f` → baseline courante,
   erratum `ERR-01`), `CLAUDE.md` comme point d'entrée agent. 28 tests.
 - Détail : `TEMPLATE_PROVENANCE.md`.
+
+## 2026-12-29 — Publication de la 3.23.0
+
+- La version publique regroupe les contrôles de la [3.22.0](maintenance/2026-12-29-3.22.0.md) et les procédures ciblées de la [3.23.0](maintenance/2026-12-29-3.23.0.md).
+- Les mesures décrivent les étapes de préparation. La publication porte uniquement sur le modèle anonymisé.
+- [Migration depuis la 3.21.1](../MIGRATION.md) et [notes de version](../RELEASE.md).
