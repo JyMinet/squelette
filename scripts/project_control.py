@@ -6705,6 +6705,18 @@ class ProjectControl:
         item_errors = validate_work_item(item, project_key)
         if item_errors:
             raise ProjectControlError("invalid Work Item: " + "; ".join(item_errors))
+        # A declared extension needs its own prior mandate, regardless of file location.
+        if any(impact.upper() == "EXTENSION" for impact in item["authority_impact"]):
+            if not (
+                decision_exists
+                and human_decision_relates_to_work_item(decisions_text, decision_ref, work_item_id)
+                and human_decision_field(decisions_text, decision_ref, "Chosen option") == "AUTHORIZE"
+                and human_decision_field(decisions_text, decision_ref, "Scope") == objective
+            ):
+                raise ProjectControlError(
+                    "GOAL_ALIGNMENT: a declared extension requires a prior AUTHORIZE decision "
+                    "for this Work Item with Scope matching its objective."
+                )
 
         transaction = FileTransaction(self.root)
         item_path = f"project_control/work-items/{work_item_id}.json"
@@ -8471,7 +8483,8 @@ def command_main(argv: Sequence[str] | None = None) -> int:
             default=default,
         )
     create.add_argument("--runtime-target", choices=sorted(RUNTIME_TARGETS), default="NOT_APPLICABLE")
-    create.add_argument("--close-condition", required=True)
+    create.add_argument("--close-condition", required=True,
+                        help="Observable result required to close this Work Item (free text)")
     start = subparsers.add_parser(
         "start",
         help="Create/check out the declared branch, run preflight, then enter IN_PROGRESS.",

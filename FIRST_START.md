@@ -34,7 +34,7 @@ Bootstrap Mode autorise seulement les écritures de gouvernance nécessaires à 
 Établir et faire confirmer :
 
 - nom du projet et `project_key` éventuel ;
-- problème, résultat attendu et critères de réussite ;
+- problème, résultat attendu et critères de réussite. Demander « Dans quelle situation concrète sauras-tu que le projet a réussi ? Quel résultat observeras-tu ? » Si un exemple est déjà fourni, le reprendre. Le conserver dans les mots du propriétaire sous `Success Criteria` dans la charte et le faire valider avec elle avant de choisir une solution.
 - utilisateurs, opérateurs, consommateurs et rôles ;
 - périmètre et non-objectifs ;
 - inputs, outputs, sources et données éventuels ;
@@ -67,7 +67,7 @@ Un `project_key` est facultatif. Avec `project_key = ALPHA` et `WI-001`, la réf
 
 Le Project Owner valide explicitement :
 
-1. Project Charter et non-objectifs ;
+1. Project Charter, exemple de réussite et non-objectifs ;
 2. sources/données ou leur non-applicabilité ;
 3. architecture initiale et ownership ;
 4. Anti-Octopus Review sans inconnue bloquante ;

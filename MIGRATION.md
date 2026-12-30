@@ -1,23 +1,31 @@
-# Passer de la 3.21.1 à la 3.23.0
+# Passer de la 3.23.0 à la 3.24.0
 
-Sur une copie de projet déjà initialisé, ouvrir une mission de mise à niveau du socle selon le guide existant. Inclure le nouveau fichier `project_control/REFERENCE.md` dans le périmètre autorisé, avec le manifeste et les quatre fichiers à actualiser. Conserver un point de retour Git et les modifications locales.
+Sur une copie du projet initialisé, conserver un point de retour Git. Ouvrir une mission de mise à niveau selon le guide du projet. Prévoir le manifeste `provenance/core-manifest.v1.json` et les six fichiers suivants.
 
-Depuis le projet cible, ajuster le chemin vers la version publique extraite puis examiner le plan.
+- `FIRST_START.md`
+- `docs/agent-governance/AGENTS.core.md`
+- `project_control/README.md`
+- `project_control/REFERENCE.md`
+- `scripts/project_control.py`
+- `tests/test_template.py`
+
+Depuis le projet cible, adapter le chemin vers le modèle extrait et vérifier le plan.
 
 ```sh
-SOURCE="../squelette-3.23.0"
+SOURCE="../squelette-3.24.0"
 python3 -B scripts/project_control.py template-upgrade --source "$SOURCE"
 ```
 
-La répétition sur un projet témoin 3.21.1 a conservé 21 fichiers du socle, modifié les instructions communes, le guide court, le contrôleur et ses tests, et ajouté le manuel. Les registres de suivi sont restés identiques. Si le plan révèle un conflit local, le résoudre avant de poursuivre.
-
-Après validation du plan et du périmètre de la mission, appliquer et contrôler.
+Résoudre les conflits locaux avant toute application. Après validation du plan et du périmètre, lancer les commandes suivantes dans la même session.
 
 ```sh
 python3 -B scripts/project_control.py template-upgrade --source "$SOURCE" --apply
 python3 -B scripts/project_control.py install-gate
 python3 -B scripts/project_control.py core-manifest
 python3 -B scripts/project_control.py audit
+git diff --stat
 ```
 
-Vérifier le diff et déclarer explicitement le nouveau manuel dans l’index avant le contrôle de la mission. En cas d’échec, suspendre l’intégration et reprendre depuis le point de retour dans une autre copie.
+Vérifier la conservation du statut d’initialisation et des registres avant intégration. La charte reste propre au projet. Si elle ne contient aucun exemple, utiliser le besoin validé et demander une précision en cas d’ambiguïté décisive. Ne pas rouvrir l’initialisation.
+
+Pour une extension, faire approuver son objectif puis enregistrer la décision distincte avant de créer la mission. Voir le [cycle de travail](project_control/REFERENCE.md) pour les champs requis. Les missions ordinaires conservent leurs arguments habituels.

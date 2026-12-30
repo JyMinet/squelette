@@ -28,17 +28,39 @@ python3 -B scripts/project_control.py close WI-NNN \
   --integration-evidence reports/evidence/WI-NNN/integration.json
 ```
 
-L’exemple de clôture convient lorsque seuls tests et intégration sont applicables. Ajouter `--deployment-evidence` et `--runtime-evidence` pour les gates correspondantes ; les options sont répétables. Chaque valeur désigne un rapport JSON, jamais un simple commentaire. Consulter `<commande> --help` pour les paramètres complets.
+L’exemple de clôture couvre tests et intégration. Selon les gates, ajouter
+`--deployment-evidence` et `--runtime-evidence`. Chaque option répétable désigne
+un rapport JSON. Voir `<commande> --help`.
 
-- Les records administratifs vivent sur la branche canonique uniquement : `create-work-item`, `start`, `block`, `resume` et `close` s’exécutent depuis son checkout, à son tip, sur un worktree propre, et committent eux-mêmes leurs records avec des chemins explicites (`chore(project-control): <transition> WI-NNN`). Une décision humaine rédigée à la main se committe avant la transition qui la consomme. La branche d’un Work Item ne porte jamais de changement administratif ; `preflight` et le hook le refusent (`WORK_BRANCH_RECORDS_READ_ONLY`). En Bootstrap Mode, les records de l’initialisation sont committés avec elle par l’agent.
-- `create-work-item` exige une Human Decision existante ou son texte explicite ; il crée les records et synchronise roadmap, registre et classification en une transaction.
-- `start` exige la branche canonique déclarée et la [preuve de lecture](#preuve-de-lecture-des-autorités) des autorités du Work Item (`--authorities-digest`). Il conserve `base_head`, baseline d’autorisation, capture le HEAD canonique courant dans `start_head`, committe les records du démarrage sur la canonique, puis crée la branche déclarée depuis ce commit (ou avance par fast-forward une branche préexistante située à `start_head`). `base_head` doit être un ancêtre de `start_head` ; l’égalité est admise. Une divergence ou une branche WI préexistante à un autre tip est refusée. Le Work Item passe à `IN_PROGRESS` seulement après un preflight complet réussi, sur la canonique puis sur la branche ; un échec annule le commit de records.
+- Sur la canonique déclarée, au tip et sur arbre propre, `create-work-item`, `start`,
+  `block`, `resume` et `close` committent leurs records par chemins explicites.
+  Committer les décisions manuelles avant usage. En bootstrap, l’agent committe
+  les records avec l’initialisation. Sur branche de travail, preflight et hook
+  refusent les changements administratifs (`WORK_BRANCH_RECORDS_READ_ONLY`).
+- `create-work-item` exige une décision existante ou son texte explicite et
+  synchronise records, roadmap, registre et classification en une transaction.
+- Garder le critère de clôture en langage libre. Comparer titre, objectif et résultat
+  au besoin initial, y compris pour un rapport. Écarter les ajouts facultatifs.
+  Pour une extension retenue par le propriétaire, enregistrer et committer au préalable
+  sa décision distincte avec `Chosen option: AUTHORIZE`, `Related Work Item: WI-NNN`
+  et `Scope` reprenant son objectif approuvé. Utiliser cette référence sans `--decision`
+  et ajouter `--authority-impact EXTENSION`. Le contrôle vérifie ce rattachement
+  pour les extensions déclarées. Il ne détecte pas les omissions de l’agent.
+- `start` exige la [preuve de lecture](#preuve-de-lecture-des-autorités)
+  (`--authorities-digest`). La base autorisée `base_head` doit être ancêtre ou égale
+  au HEAD canonique capturé dans `start_head`. Après commit des records, créer la
+  branche depuis ce commit ou avancer par fast-forward celle située à `start_head`.
+  Toute divergence ou autre tip est refusé. `IN_PROGRESS` exige un preflight complet
+  sur la canonique puis sur la branche.
 
-Une autorisation déjà donnée couvre les conséquences administratives et les étapes ordinaires de son périmètre. Les nouveaux périmètres, risques et décisions d’autorité suivent les règles d’[AGENTS](../AGENTS.md).
+L’accord couvre les suites administratives et ordinaires dans son périmètre.
+Pour tout nouveau périmètre, risque ou arbitrage, suivre [AGENTS](../AGENTS.md).
+Hors dépôt, `Folder scope:` exige deux confirmations distinctes enregistrées
+(`Confirmation 1:`, `Confirmation 2:`). Sinon, refus motivé par `preflight`,
+`create-work-item`, `block`, `resume` et la baseline d’adoption.
 
-Une décision humaine qui autorise une action hors du dépôt courant (`Folder scope:` renseigné) n’est valide qu’avec deux confirmations distinctes enregistrées (`Confirmation 1:`, `Confirmation 2:`) : `preflight`, `create-work-item`, `block`, `resume` et la baseline d’adoption la refusent sinon, avec le motif. C’est la forme mécanique du double arrêt d’`AGENTS.core.md`.
-
-Les mutations portent seulement sur les chemins administratifs explicites. Un échec restaure les fichiers concernés ; un échec de `start` restaure aussi la branche. Project Control n’effectue aucun ajout global Git, push, force ou travail métier.
+En cas d’échec, restaurer les fichiers concernés et, pour `start`, la branche et
+le commit de records. Aucun ajout global, push, force ou travail métier.
 
 ## Intégration et clôture
 <!-- guide: integration -->

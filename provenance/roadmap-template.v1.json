@@ -1,12 +1,12 @@
 {
   "$schema": "../project_control/schemas/template-roadmap.v1.schema.json",
   "schema_version": "1.0.0",
-  "updated_at": "2026-12-29",
+  "updated_at": "2026-12-30",
   "template": {
     "name": "Squelette",
     "repository": "JyMinet/squelette",
     "backups": ["GitHub"],
-    "current_version": "3.23.0"
+    "current_version": "3.24.0"
   },
   "versions": [
     {
@@ -353,6 +353,12 @@
       "date": "2026-12-29",
       "label": "Lecture des agents et accès ciblé aux procédures",
       "decisions": ["TPL-D-087"]
+    },
+    {
+      "version": "3.24.0",
+      "date": "2026-12-30",
+      "label": "Relier les choix structurants à un exemple de réussite",
+      "decisions": ["TPL-D-088"]
     }
   ],
   "next_version": null,
@@ -649,9 +655,9 @@
   ],
   "now": [
     {
-      "text": "La version publique 3.23.0 regroupe les contrôles de la 3.22.0 et la lecture ciblée des procédures. Le guide court renvoie au manuel vérifié.",
+      "text": "La charte conserve un exemple de réussite. Les extensions déclarées exigent un accord préalable.",
       "tone": "good",
-      "source": "Journal du modèle, 29 décembre 2026"
+      "source": "Journal du modèle, 30 décembre 2026"
     }
   ],
   "waiting_for_owner": [],

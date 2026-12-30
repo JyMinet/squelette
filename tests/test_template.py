@@ -1055,6 +1055,38 @@ class GeneralProjectSkeletonTests(unittest.TestCase):
         self.assertEqual(blocked.returncode, 0, blocked.stdout + blocked.stderr)
         return load_json(root / f"project_control/work-items/{work_item_id}.json")
 
+    def test_324_declared_extension_requires_a_prior_matching_mandate(self) -> None:
+        temporary, root = self.make_normal_copy()
+        self.addCleanup(temporary.cleanup)
+        args = self.lifecycle_arguments("WI-001", "HD-102")
+        objective = "Étudier une isolation permanente."
+        args[args.index("--objective") + 1] = objective
+        args.extend(["--authority-impact", "EXTENSION"])
+        args[args.index("--close-condition") + 1] = "Comparer avec un simple contrôle du périmètre."
+        before = self.lifecycle_snapshot(root)
+        result = run_control(root, *args)
+        self.assertIn("GOAL_ALIGNMENT", result.stdout + result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.lifecycle_snapshot(root), before)
+        i = args.index("--decision")
+        del args[i:i+2]
+        for ref, wi, scope in [("HD-102", "WI-001", "Audit ponctuel"),
+                               ("HD-103", "WI-002", objective), ("HD-104", "WI-001", objective)]:
+            self.record_plain_human_decision(root, ref, (
+                f"Date: 2026-12-30\nDecision: Étude documentaire.\nScope: {scope}\n"
+                f"Chosen option: AUTHORIZE\nRelated Work Item: {wi}\nAuthorized by: Project Owner\n"
+            ))
+            args[args.index("--human-decision") + 1] = ref
+            before = self.lifecycle_snapshot(root)
+            result = run_control(root, *args)
+            if ref != "HD-104":
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("GOAL_ALIGNMENT", result.stdout + result.stderr)
+                self.assertEqual(self.lifecycle_snapshot(root), before)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        started = self.start_command(root, "WI-001")
+        self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+
     def test_323_guide_is_scoped_read_only_and_verified(self) -> None:
         temporary, root = self.make_copy()
         self.addCleanup(temporary.cleanup)
@@ -3961,7 +3993,8 @@ class GeneralProjectSkeletonTests(unittest.TestCase):
         self.assertEqual(self.control_module.manifest_digest(payload["entries"]), payload["manifest_digest"])
         # A changed authority changes the digest; an explicit scope adds its documents.
         charter = root / "docs/governance/PROJECT_CHARTER.md"
-        charter.write_text(charter.read_text(encoding="utf-8") + "\nAmended.\n", encoding="utf-8")
+        example = "\n## Success Criteria\n\nQuand je saisis Ada, je vois « Bonjour, Ada ! ».\n"
+        charter.write_text(charter.read_text(encoding="utf-8") + example, encoding="utf-8")
         changed = self.authorities_digest(root, "WI-001")
         self.assertNotEqual(changed, payload["manifest_digest"])
         with_runtime = json.loads(run_control(root, "context-manifest", "WI-001", "--scope", "runtime", "--json").stdout)
@@ -4536,8 +4569,14 @@ class GeneralProjectSkeletonTests(unittest.TestCase):
         self.skip_unless_template("the view a fresh copy inherits")
         temporary, root = self.make_copy()
         self.addCleanup(temporary.cleanup)
+        # A tagless export may share every input with its fresh copy.
+        # Change one source explicitly to exercise a stale, inherited view.
+        with (root / "provenance/CHANGELOG.md").open("a", encoding="utf-8") as log:
+            log.write("\nLocal change after export.\n")
+        self.commit_fixture(root, "fixture: change a roadmap source in the copy")
         payload = json.loads(run_control(root, "status", "--json").stdout)
         self.assertEqual(payload["mode"], "BOOTSTRAP_MODE")
+        self.assertTrue(payload["roadmap_view_inherited"])
         self.assertEqual(payload["roadmap_view"], "STALE", "the inherited view no longer matches this copy")
         printed = run_control(root, "status").stdout
         self.assertNotIn("périmée", printed)

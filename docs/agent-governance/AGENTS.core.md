@@ -1,19 +1,19 @@
 # AGENTS.core.md — Autorité opérationnelle des agents (core du squelette)
 
-Portée : tout le dépôt. Ce document est le core commun à tous les projets dérivés du squelette : il est versionné par `provenance/core-manifest.v1.json` et mis à jour par `template-upgrade`, jamais édité dans un projet dérivé. `AGENTS.md`, à la racine, appartient au projet : il inclut ce core et peut le renforcer, jamais l’affaiblir. Autorité ambiguë ou contradictoire : `STOP` et décision humaine.
+Ce core vaut pour tout le dépôt. Versionné par `provenance/core-manifest.v1.json`,
+il évolue par `template-upgrade`, jamais par édition dans un projet dérivé.
+Le projet peut le renforcer dans `AGENTS.md`. Autorités ambiguës ou contradictoires :
+`STOP` et décision humaine.
 
 ## Reprise et charge administrative
 
-Après lecture de FIRST_START, utiliser `python3 -B scripts/project_control.py status`
-pour retrouver l’objectif, l’état et la prochaine action. Cette vue est en lecture
-seule ; elle ne remplace ni les autorités applicables ni le preflight.
+Après FIRST_START, lancer `python3 -B scripts/project_control.py status` pour retrouver
+objectif, état et prochaine action. Cette vue en lecture seule ne remplace ni les
+autorités ni le preflight.
 
-L’agent tient à jour les records nécessaires et utilise les commandes de
-synchronisation existantes. Une autorisation humaine déjà donnée couvre les étapes
-ordinaires dans son périmètre. Demander une nouvelle décision seulement lorsqu’un
-nouveau périmètre, risque ou enjeu d’autorité l’exige, notamment les gates humains
-énumérés ci-dessous. Ne pas créer de suivi parallèle ni demander une validation
-pour chaque opération administrative déjà autorisée.
+Tenir les records à jour via les commandes existantes, sans suivi parallèle.
+L’accord couvre les étapes ordinaires du périmètre. Redemander uniquement pour
+un nouveau périmètre, risque ou enjeu d’autorité, notamment les gates humains.
 
 ## Sélection fail-closed du mode
 
@@ -143,6 +143,14 @@ Chaque Work Item documente :
 - `DEPENDENT` → documenter et vérifier les dépendances ;
 - `OVERLAPPING` → résolution explicite avant implémentation ;
 - `CONFLICTING` → `STOP` et décision humaine.
+
+Avant un choix structurant, confronter la proposition à l’exemple de réussite
+de la charte. Si le projet pouvait respecter le plan sans produire le résultat
+attendu, signaler cet écart avant validation. À la clôture, vérifier le résultat
+concerné. Sans exemple, partir du besoin validé et clarifier toute ambiguïté décisive.
+
+Laisser les ajouts facultatifs en option. Pour toute extension, exposer le gain,
+obtenir un accord distinct puis déclarer `--authority-impact EXTENSION`.
 
 ## Reuse Policy
 

@@ -3047,3 +3047,9 @@ reste vierge dans le template : il appartient aux projets dérivés, pas au temp
 - La version publique regroupe les contrôles de la [3.22.0](maintenance/2026-12-29-3.22.0.md) et les procédures ciblées de la [3.23.0](maintenance/2026-12-29-3.23.0.md).
 - Les mesures décrivent les étapes de préparation. La publication porte uniquement sur le modèle anonymisé.
 - [Migration depuis la 3.21.1](../MIGRATION.md) et [notes de version](../RELEASE.md).
+
+## 2026-12-30 — Squelette 3.24.0
+
+- `TPL-D-088` — Recueillir un exemple de réussite dans la charte et confronter les choix structurants au résultat attendu. L’agent vérifie ce résultat à la clôture concernée.
+- Une extension déclarée exige une décision préalable liée à la mission et à son objectif. La condition de clôture reste libre.
+- [Migration depuis la 3.23.0](../MIGRATION.md) et [notes de version](../RELEASE.md).

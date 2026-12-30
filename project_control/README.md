@@ -42,4 +42,4 @@ Inclure `project_control/REFERENCE.md` parmi les chemins autorisés lors du pass
 Le contrôleur vérifie la correspondance entre ce guide et le manuel. Un changement du
 manuel exige une nouvelle empreinte dans le guide et une régénération du manifeste du socle.
 
-<!-- reference-sha256: 82a69b979daad1bdc92f091dd23424a81f36ab0a59bf396df8dc2fb606c9f45f -->
+<!-- reference-sha256: dd5309982c3a81bdd3604cbe83d28c6b9c4938d36d02afe7304fc4ab97f9b0b7 -->

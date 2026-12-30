@@ -248,6 +248,10 @@ Status: `VALIDATED`
 Hello Squelette greets whoever runs it. The project exists to show one governed change
 from authorization to proof, in a few minutes, on a project small enough to read entirely.
 
+## Success Criteria
+
+“When I call `greet("Ada")`, I get `Hello, Ada!`.”
+
 ## Users and Consumers
 
 Anyone who clones the template and wants to see how an agent works under Squelette.

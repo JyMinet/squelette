@@ -62,7 +62,7 @@ Par défaut, une validation humaine explicite est obligatoire pour : changement 
 
 `TODO(PROJECT_OWNER)`
 
-Définir des critères observables adaptés au projet : exactitude, délai, disponibilité, adoption, qualité, sécurité ou recovery.
+Consigner ici un exemple de réussite dans les mots du propriétaire, avec la situation de départ et le résultat observable. Compléter par les autres critères nécessaires. Un exemple ne limite pas le périmètre validé à ce seul cas.
 
 ## Risk Tolerance
 

@@ -1,15 +1,15 @@
 {
   "schema_version": "1.0.0",
-  "skeleton_version": "3.23.0",
+  "skeleton_version": "3.24.0",
   "core": {
     "ADOPTION.md": "f7d494c64c2cddc2dbdbb1ea61f19fddab34b3e47b269b3959640c239fdf7fbe",
     "CLAUDE.md": "b2e21d4dada733ee89dec030e628d1b28398463ea2b72586910fda1b0c5a5f14",
-    "FIRST_START.md": "c83e2351b7c1ae461c6723c108e564c69f5bb0ff0ee2870cb9a0287e2597e7a2",
-    "docs/agent-governance/AGENTS.core.md": "8a4ec37248d9f3ffa76b5a3fd93814c48febd7fb6d9e94a77b22efa8a7927cfe",
+    "FIRST_START.md": "f1b1b2fc781bb56f63ae6f6e65bef8afa5585a9171b0c7d04698528a7990bbe2",
+    "docs/agent-governance/AGENTS.core.md": "4c4ed2953b1ce44bdb3613ea7f5f6e90ff9bf61a5f4b676a8451157d9ce6be57",
     "docs/agent-governance/ROADMAP_VIEW.md": "c825b3c0e8adf7685078ca2f30667a913722e31fe589f81c9f170ad2f19e6a96",
     "docs/governance/DEFINITION_OF_DONE.md": "8f152bdcd79a80b733d749efecf242f050e2a827e117973c4b5a8382623f874f",
-    "project_control/README.md": "b39617f8fd4d23e353a3741933a4c71534e37304f5303e6a4733402d59398dfb",
-    "project_control/REFERENCE.md": "82a69b979daad1bdc92f091dd23424a81f36ab0a59bf396df8dc2fb606c9f45f",
+    "project_control/README.md": "f84b0fe7f9c38dc873a36474e7c96ca4a93ba48df6c316ca47dcabf63a394ba9",
+    "project_control/REFERENCE.md": "dd5309982c3a81bdd3604cbe83d28c6b9c4938d36d02afe7304fc4ab97f9b0b7",
     "project_control/schemas/agent-run.v1.schema.json": "13e152562953a3c7677c273c5f415d1f4a5fbe57d3c36f2d301462cc9cc498bf",
     "project_control/schemas/conversation-reference.v1.schema.json": "8453e3909c8791b20e83bb625baa8b599ebf4fa513718516130b134ca0fde876",
     "project_control/schemas/copies-state.v1.schema.json": "336f92805de19a39e50587b7adafc125d722b895ab4d892f88585c72f2f5ce85",
@@ -22,11 +22,11 @@
     "project_control/schemas/work-item.v1.schema.json": "52423cacc127ccb60bb8ffd638172033d9b4251b6be08f587f4f0e685f09afd0",
     "scripts/check_git_traceability.py": "17fffd7609f366888ba56f4173ccd11243e3bfaa4910fb47f8cb8d99b32fbc26",
     "scripts/hooks/pre-commit": "e6e5908ae426ed2857e026736434e34e9e193c32bf7af2495d30f287d32d8516",
-    "scripts/project_control.py": "6e22af5d9d2c797d06835b48e5e004b4e65f347c45b32c715e9e3805b287ac75",
+    "scripts/project_control.py": "e85f3e867a290ebf52702d2cf3142e6b4f1f6f2553c3dcae4d5e59f3f5e9bd03",
     "scripts/roadmap_view.py": "56dc0d0a3a6d58f4724c337d21493a888eff47407573422f47994b2ad484d070",
     "tests/fixtures/project_control/agent-run.valid.json": "24fcd7f92d19a5edba3c262a0e7b6254359e2ee3918530e05e77fa08b37990ae",
     "tests/fixtures/project_control/conversation.valid.json": "4f78b22f0fb90c8ef2ec84a98671402c5d664579351f724cd0bbfabe3ccaefc2",
     "tests/fixtures/project_control/work-item.valid.json": "e6445e327d8d8adf7709d9135404bf654f49c959ffad6f937bda0c5920648f82",
-    "tests/test_template.py": "c367bcf6ca24a0fcc2b452944a8cf3530bcbea91ddec0199c216b2991d531209"
+    "tests/test_template.py": "bfccc4c08fe49600035a61075a041ed34cb3c7f5a4d8951ff83dc15863c129ed"
   }
 }
