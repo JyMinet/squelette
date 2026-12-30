@@ -1,24 +1,24 @@
-<!-- ROADMAP_VIEW sources_digest=93b88388a7e07fb0fbf8c9cbcd7c86b93d60c24d866f7fe773cc2a31e6d0a1e5 generated_at=2026-12-29T21:38:02Z head=e6d11db547c89cc5b2fc01a8c900445630223b28 -->
+<!-- ROADMAP_VIEW sources_digest=f4536eb569daf38e80e4d37d45b94786071e7dfa6c5fc9fc638dfb1466f47dea generated_at=2026-12-30T10:42:05Z head=9e31b8ed3d5f376ae56628a11ea4fc8982189312 -->
 # ROADMAP SQUELETTE
 
 Vue générée par `roadmap-view` depuis les fichiers du projet ; elle montre, elle ne décide rien. Ne pas éditer à la main : relancer la commande.
 
 ## Vérification
 
-- Vérifié le : 29 déc. 2026, 21:38 UTC
+- Vérifié le : 30 déc. 2026, 10:42 UTC
 - Comment : le dossier du projet a été lu par le contrôleur, sans rien y modifier
-- Version : 3.23.0, la dernière promue
+- Version : Socle 3.24.0 — promotion non vérifiable sans tag
 - Sauvegardes : aucune sauvegarde distante connue
-- Vérifications : les contrôles du dossier passent · 231 essais automatiques présents, non exécutés par cette vue
+- Vérifications : les contrôles du dossier passent · 232 essais automatiques présents, non exécutés par cette vue
 - Mise à jour : chaque jour ; à la demande dans la discussion ROADMAP
 
 ## Maintenant
 
-- La version 3.23.0 est la dernière promue ; le dossier est bien sur elle. _(source : dossier du squelette (tags))_
+- Socle 3.24.0 — promotion non vérifiable sans tag _(source : provenance/core-manifest.v1.json)_
 - Aucune sauvegarde distante n’est connue depuis ce dossier. _(source : dossier du squelette (remotes))_
 - Les contrôles du dossier passent tous ; les essais automatiques, eux, ne sont pas exécutés par cette vue. _(source : contrôleur, audit du dossier)_
-- Branches de travail non intégrées : publication/3.23.0. _(source : dossier du squelette (branches))_
-- La version publique 3.23.0 regroupe les contrôles de la 3.22.0 et la lecture ciblée des procédures. Le guide court renvoie au manuel vérifié. _(source : Journal du modèle, 29 décembre 2026)_
+- Aucune branche de travail ouverte : tout est intégré. _(source : dossier du squelette (branches))_
+- La charte conserve un exemple de réussite. Les extensions déclarées exigent un accord préalable. _(source : Journal du modèle, 30 décembre 2026)_
 
 ## Ce qui t’attend
 
@@ -212,13 +212,13 @@ _Rien._
 
 ## Pour les techniciens
 
-- généré le 2026-12-29T21:38:02Z · style PLAIN · rôle PROJECT_TEMPLATE
-- branch `publication/3.23.0` · HEAD `e6d11db547c89cc5b2fc01a8c900445630223b28` · tag `v3.23.0`
-- audit PASS · skeleton 3.23.0 · core aligné · hook INSTALLED
+- généré le 2026-12-30T10:42:05Z · style PLAIN · rôle PROJECT_TEMPLATE
+- branch `publication/3.24.0` · HEAD `9e31b8ed3d5f376ae56628a11ea4fc8982189312` · tag `none`
+- audit PASS · skeleton 3.24.0 · core aligné · hook INSTALLED
 - fiches de cadrage: P1 `provenance/maintenance/scopes/p1-consolidation-baseline-unique.md` · P2 `provenance/maintenance/scopes/p2-scope-template-upgrade.md` · P3 `provenance/maintenance/scopes/p3-scope-preuve-lecture-autorites.md` · P4 `provenance/maintenance/scopes/p4-scope-capability-adversarial-review.md` · P6 `provenance/maintenance/scopes/p12-scope-roadmap-dediee.md` · P7 `provenance/maintenance/scopes/p7-scope-question-de-l-existant.md` · P9 `provenance/maintenance/scopes/p9-scope-records-administratifs-et-branches.md` · P10 `provenance/maintenance/scopes/p10-scope-publication-vitrine-github.md` · P11 `provenance/maintenance/scopes/p11-scope-style-de-retour.md` · P12 `provenance/maintenance/scopes/p12-scope-roadmap-dediee.md` · P13 `provenance/maintenance/scopes/mandat-codex-revue-robustesse-squelette-3.9.0.md` · P14 `provenance/maintenance/scopes/p14-scope-langue-au-choix.md` · P15 `provenance/maintenance/scopes/p15-scope-amorcage-outille.md` · P16 `provenance/maintenance/scopes/p16-scope-garde-fou-de-commit.md` · P17 `provenance/maintenance/scopes/p17-scope-baseline-defigeable.md` · P18 `provenance/maintenance/scopes/p18-scope-publication.md` · P19 `provenance/maintenance/scopes/p19-scope-deux-volumes.md` · P21 `provenance/maintenance/scopes/p21-scope-tableau-des-cles.md`
-- sources_digest `93b88388a7e07fb0fbf8c9cbcd7c86b93d60c24d866f7fe773cc2a31e6d0a1e5`
-- `provenance/CHANGELOG.md` sha256=`a585a95686c2f7d3f049b7665deb627887807b9f37dd9c78748b1c70611bc9a7`
-- `provenance/core-manifest.v1.json` sha256=`47946960ca5dd4bd9f905958e34fc6bf36fc7f2590bd0e5e0480603a0ab5b80a`
-- `provenance/roadmap-template.v1.json` sha256=`e564a997fa9a72daf7d0ecefd2669989e059ac12daae49dadc50e71443bf145f`
+- sources_digest `f4536eb569daf38e80e4d37d45b94786071e7dfa6c5fc9fc638dfb1466f47dea`
+- `provenance/CHANGELOG.md` sha256=`b347da7941f63a693b3e9a9bd3ef86e6327555f59bd7a3c8a561c672ed36ea9b`
+- `provenance/core-manifest.v1.json` sha256=`63038159e2b9caa5275b497e0b993ef5162f0a22fecf9fb3219d43554a8d3d0b`
+- `provenance/roadmap-template.v1.json` sha256=`12a52a31f1b2644dab4afff066b7533106c6bcd31ec442519cc160b9f4279e3e`
 - `provenance/roadmap-view.v1.json` sha256=`e882d6fd32842655e80204edbbf0a4721a60e1cd31b5b1abb5cda00b25f2a0ea`
-- `(versions taguées du dépôt)` sha256=`070f18899768970dad8c260a5da61321c4093c4cd5b615ba310ff61e878a7606`
+- `(versions taguées du dépôt)` sha256=`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
